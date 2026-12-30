@@ -9,23 +9,21 @@ User=mediaconvert
 Group=mediaconvert
 WorkingDirectory=/opt/video-converter
 
-# Everything here is optional; these are the defaults made explicit.
+# Defaults first, so the service still starts if the environment file is
+# missing. Values in the file below override these, and that file is not
+# touched by re-running install.sh -- put your configuration there, not
+# in this unit.
+Environment=MC_BIND_HOST=127.0.0.1
+Environment=MC_BIND_PORT=8099
+Environment=MC_FORWARDED_ALLOW_IPS=127.0.0.1
 Environment=MC_DATA_DIR=/var/lib/mediaconvert
-Environment=MC_MAX_FILE_BYTES=8589934592
-Environment=MC_CHUNK_BYTES=50331648
-Environment=MC_RETENTION_SECONDS=21600
-Environment=MC_MAX_CONCURRENT_JOBS=2
-Environment=MC_JOB_TIMEOUT_SECONDS=14400
 Environment=MC_LOG_LEVEL=INFO
-# Set a shared password here, or leave it unset and use Cloudflare Access.
-# Environment=MC_PASSWORD=change-me
-# Restrict which sites links may come from, e.g.:
-# Environment=MC_LINK_ALLOWED_HOSTS=youtube.com,youtu.be,vimeo.com
+EnvironmentFile=-/etc/video-converter/env
 
 ExecStart=/opt/video-converter/.venv/bin/uvicorn app.main:app \
-    --host 127.0.0.1 --port 8099 \
+    --host ${MC_BIND_HOST} --port ${MC_BIND_PORT} \
     --workers 1 --timeout-keep-alive 75 \
-    --proxy-headers --forwarded-allow-ips='127.0.0.1'
+    --proxy-headers --forwarded-allow-ips=${MC_FORWARDED_ALLOW_IPS}
 
 Restart=on-failure
 RestartSec=5s

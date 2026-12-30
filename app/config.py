@@ -50,6 +50,11 @@ MAX_GIF_SECONDS = _int("MC_MAX_GIF_SECONDS", 60)
 # Threads handed to each ffmpeg process. 0 lets ffmpeg decide.
 FFMPEG_THREADS = _int("MC_FFMPEG_THREADS", 0)
 
+# The address uvicorn was told to bind to. Set in the environment file and
+# used here only to warn when the service is exposed without a password;
+# uvicorn itself is what actually binds.
+BIND_HOST = os.environ.get("MC_BIND_HOST", "127.0.0.1")
+
 # Optional shared password. Empty string disables the gate entirely.
 # Prefer putting Cloudflare Access in front instead; see README.
 ACCESS_PASSWORD = os.environ.get("MC_PASSWORD", "")

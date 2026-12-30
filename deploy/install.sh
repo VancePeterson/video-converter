@@ -5,6 +5,8 @@ set -euo pipefail
 
 APP_DIR=/opt/video-converter
 DATA_DIR=/var/lib/mediaconvert
+CONF_DIR=/etc/video-converter
+CONF_FILE="$CONF_DIR/env"
 SERVICE_USER=mediaconvert
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -45,6 +47,17 @@ chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"
 chmod 750 "$DATA_DIR"
 chown -R root:root "$APP_DIR"
 
+echo "==> Installing configuration"
+mkdir -p "$CONF_DIR"
+if [[ -f "$CONF_FILE" ]]; then
+  echo "    $CONF_FILE already exists, leaving it untouched"
+else
+  install -m 640 "$REPO_DIR/deploy/video-converter.env.example" "$CONF_FILE"
+  echo "    created $CONF_FILE from the example"
+fi
+chown root:"$SERVICE_USER" "$CONF_FILE"
+chmod 640 "$CONF_FILE"
+
 echo "==> Installing systemd units"
 install -m 644 "$REPO_DIR/deploy/video-converter.service" /etc/systemd/system/
 install -m 644 "$REPO_DIR/deploy/update-ytdlp.service"    /etc/systemd/system/
@@ -64,19 +77,52 @@ else
   exit 1
 fi
 
+# Read back what the service will actually use.
+get_conf() { grep -E "^${1}=" "$CONF_FILE" 2>/dev/null | tail -1 | cut -d= -f2- || true; }
+BIND_HOST="$(get_conf MC_BIND_HOST)"; BIND_HOST="${BIND_HOST:-127.0.0.1}"
+BIND_PORT="$(get_conf MC_BIND_PORT)"; BIND_PORT="${BIND_PORT:-8099}"
+CONF_PASS="$(get_conf MC_PASSWORD)"
+
+echo
+echo "==> Effective configuration ($CONF_FILE)"
+echo "    listening on : $BIND_HOST:$BIND_PORT"
+echo "    password gate: $([[ -n "$CONF_PASS" ]] && echo "set" || echo "NOT set")"
+
+if [[ "$BIND_HOST" != "127.0.0.1" && "$BIND_HOST" != "localhost" && -z "$CONF_PASS" ]]; then
+  cat >&2 <<'WARN'
+
+  !! This service is listening beyond loopback with no password.
+     Anyone who can reach this port can run ffmpeg jobs on this container.
+     Set MC_PASSWORD in /etc/video-converter/env, put Cloudflare Access in
+     front of the hostname, or firewall the port to the tunnel host only.
+
+WARN
+fi
+
 cat <<'NOTE'
 
 Installed. Next steps:
 
-  1. Point a Cloudflare tunnel at http://127.0.0.1:8099
+  All configuration lives in /etc/video-converter/env. Re-running this
+  installer will not overwrite it. After editing:
+       systemctl daemon-reload && systemctl restart video-converter
+
+  1. If cloudflared runs in THIS container, leave MC_BIND_HOST=127.0.0.1
+     and point its ingress at http://127.0.0.1:8099.
+
+     If cloudflared runs in ANOTHER container, set in /etc/video-converter/env:
+       MC_BIND_HOST=0.0.0.0
+       MC_FORWARDED_ALLOW_IPS=<ip of the container running cloudflared>
+     and point its ingress at http://<this container ip>:8099.
      See deploy/cloudflared-config.example.yml.
 
-  2. Put Cloudflare Access in front of the hostname, or set
-     MC_PASSWORD= in /etc/systemd/system/video-converter.service.
-     With neither, anyone who finds the URL can use your CPU.
+  2. Put Cloudflare Access in front of the hostname, or set MC_PASSWORD
+     in /etc/video-converter/env. With neither, anyone who finds the URL
+     can use your CPU.
 
   3. Useful commands:
        systemctl status video-converter
        journalctl -u video-converter -f
+       ss -ltnp | grep 8099                    # confirm the bind address
        systemctl start update-ytdlp.service    # update yt-dlp now
 NOTE

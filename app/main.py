@@ -141,7 +141,9 @@ async def _startup() -> None:
     config.ensure_dirs()
     app.state.sweeper = asyncio.create_task(sweep_forever(store))
     log.info(
-        "ready: data=%s chunk=%dMiB max=%dGiB concurrency=%d yt-dlp=%s auth=%s",
+        "ready: bind=%s data=%s chunk=%dMiB max=%dGiB concurrency=%d "
+        "yt-dlp=%s auth=%s",
+        config.BIND_HOST,
         config.DATA_DIR,
         config.CHUNK_BYTES // 1024 // 1024,
         config.MAX_FILE_BYTES // 1024**3,
@@ -149,6 +151,13 @@ async def _startup() -> None:
         "yes" if fetch.available() else "no",
         "password" if config.ACCESS_PASSWORD else "open",
     )
+    if config.BIND_HOST not in ("127.0.0.1", "localhost", "::1") and not config.ACCESS_PASSWORD:
+        log.warning(
+            "listening on %s with no password: anyone who can reach this port "
+            "can run conversions on this host. Set MC_PASSWORD, put Cloudflare "
+            "Access in front of it, or firewall the port to the tunnel host.",
+            config.BIND_HOST,
+        )
 
 
 @app.on_event("shutdown")

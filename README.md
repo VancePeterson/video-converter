@@ -56,6 +56,22 @@ the default build is pure CPU and runs fine unprivileged.
 
 ---
 
+## Configuration lives in one file
+
+`install.sh` writes `/etc/video-converter/env` on first run and **never
+overwrites it afterwards**, so your settings survive a `git pull` and a
+re-run of the installer. Do not edit the systemd unit — the unit is
+reinstalled every time and your changes there would be lost.
+
+```bash
+nano /etc/video-converter/env
+systemctl daemon-reload && systemctl restart video-converter
+```
+
+`deploy/video-converter.env.example` is the annotated template.
+
+---
+
 ## Expose it with a Cloudflare tunnel
 
 ```bash
@@ -64,16 +80,68 @@ cloudflared tunnel create video-converter
 cloudflared tunnel route dns video-converter convert.example.com
 ```
 
-Copy `deploy/cloudflared-config.example.yml` to `/etc/cloudflared/config.yml`,
-fill in the tunnel UUID and hostname, then:
+`create` prints a tunnel UUID and writes credentials under
+`~/.cloudflared/`. Copy `deploy/cloudflared-config.example.yml` to
+`/etc/cloudflared/config.yml`, fill in the UUID and hostname, then:
 
 ```bash
 cloudflared service install
 sudo systemctl enable --now cloudflared
 ```
 
-The app binds to loopback only, so the tunnel is the sole way in. Nothing is
-published on the LAN and no port is forwarded on your router.
+How you wire the two together depends on where `cloudflared` runs.
+
+### cloudflared in the same container
+
+The default, and the most secure arrangement. Leave
+`MC_BIND_HOST=127.0.0.1`; the service is then unreachable from the network
+and the tunnel is the only way in. Point the tunnel at:
+
+```yaml
+service: http://127.0.0.1:8099
+```
+
+### cloudflared in a separate container
+
+A loopback bind will **not** work here — the tunnel container cannot reach
+another container's `127.0.0.1`, and `cloudflared` will report a connection
+refused or timeout. In `/etc/video-converter/env` on the converter:
+
+```ini
+MC_BIND_HOST=0.0.0.0
+MC_FORWARDED_ALLOW_IPS=<ip of the container running cloudflared>
+```
+
+and point the tunnel at the converter's own address:
+
+```yaml
+service: http://192.168.10.91:8099
+```
+
+`MC_FORWARDED_ALLOW_IPS` is what makes uvicorn trust the `X-Forwarded-*`
+headers from the tunnel. Nothing breaks if it is wrong, but client
+addresses will all log as the tunnel container.
+
+Confirm the bind took effect:
+
+```bash
+ss -ltnp | grep 8099     # expect 0.0.0.0:8099
+```
+
+**This arrangement exposes the service to your subnet**, so the service
+logs a warning at startup if it is bound beyond loopback with no password,
+and `install.sh` prints one too. Close it with one of:
+
+```bash
+# a shared password, in /etc/video-converter/env
+MC_PASSWORD=something-long
+
+# or restrict the port to the tunnel container.
+# Add the SSH rule first or you will lock yourself out.
+ufw allow 22/tcp
+ufw allow from <TUNNEL_LXC_IP> to any port 8099 proto tcp
+ufw --force enable
+```
 
 ### Lock it down before you share the hostname
 
@@ -83,14 +151,13 @@ and bandwidth. Pick one:
 **Cloudflare Access (recommended).** In Zero Trust → Access → Applications,
 add a self-hosted app for `convert.example.com` and require your email. Auth
 happens at Cloudflare's edge, so unauthenticated traffic never reaches the
-container.
+container at all.
 
-**Shared password (fallback).** Uncomment `MC_PASSWORD` in
-`/etc/systemd/system/video-converter.service`, then
-`systemctl daemon-reload && systemctl restart video-converter`. This is a
-single shared secret with a signed session cookie — fine for personal use,
-but Access is strictly better. The cookie is marked `Secure`, which the
-tunnel satisfies; for plain-HTTP LAN testing set `MC_COOKIE_INSECURE=1`.
+**Shared password (fallback).** Set `MC_PASSWORD` in
+`/etc/video-converter/env` and restart. This is a single shared secret with
+a signed session cookie — fine for personal use, but Access is strictly
+better. The cookie is marked `Secure`, which the tunnel satisfies; for
+plain-HTTP LAN testing set `MC_COOKIE_INSECURE=1`.
 
 ---
 
@@ -114,10 +181,13 @@ If you later move to a Business plan or put the service on your LAN, raising
 
 ## Configuration
 
-Every setting is an environment variable, set in the systemd unit.
+Every setting is an environment variable, set in `/etc/video-converter/env`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
+| `MC_BIND_HOST` | `127.0.0.1` | Bind address; `0.0.0.0` if the tunnel is elsewhere |
+| `MC_BIND_PORT` | `8099` | Port to listen on |
+| `MC_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Whose `X-Forwarded-*` headers to trust |
 | `MC_DATA_DIR` | `/var/lib/mediaconvert` | Where uploads and outputs live |
 | `MC_MAX_FILE_BYTES` | `8589934592` (8 GiB) | Largest accepted source file |
 | `MC_CHUNK_BYTES` | `50331648` (48 MiB) | Upload piece size; keep under the CF cap |
@@ -197,6 +267,7 @@ deploy/
   install.sh                     provisioning for Debian/Ubuntu
   video-converter.service        the service unit
   update-ytdlp.{service,timer}   weekly yt-dlp refresh
+  video-converter.env.example    annotated configuration template
   cloudflared-config.example.yml tunnel ingress
 ```
 

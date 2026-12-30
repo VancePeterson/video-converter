@@ -14,15 +14,27 @@ credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
 
 ingress:
   - hostname: convert.example.com
+
+    # Pick ONE of these, depending on where cloudflared runs.
+    #
+    # (a) cloudflared is in the SAME container as the converter.
+    #     Leave MC_BIND_HOST=127.0.0.1 in /etc/video-converter/env.
     service: http://127.0.0.1:8099
+    #
+    # (b) cloudflared is in a DIFFERENT container. Use the converter
+    #     container's address, and in its /etc/video-converter/env set:
+    #         MC_BIND_HOST=0.0.0.0
+    #         MC_FORWARDED_ALLOW_IPS=<this container's ip>
+    # service: http://192.168.10.91:8099
+
     originRequest:
-      # Conversions can run for a long time before the response starts.
-      # Without these, long jobs die at the default 30s/100s timeouts.
+      # A conversion can run for a long time before the response starts.
+      # Without these, long jobs die at cloudflared's default timeouts.
       connectTimeout: 30s
       tlsTimeout: 10s
       tcpKeepAlive: 30s
-      noHappyEyeballs: false
       keepAliveTimeout: 90s
+      noHappyEyeballs: false
       httpHostHeader: convert.example.com
       # Large uploads must not be buffered to disk by cloudflared.
       disableChunkedEncoding: false
