@@ -1,0 +1,12 @@
+[Unit]
+Description=Update yt-dlp for Video Converter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+# Sites change their players often; a yt-dlp more than a few weeks old
+# will start failing. This keeps it current and restarts the service.
+ExecStart=/opt/video-converter/.venv/bin/pip install --quiet --upgrade yt-dlp
+ExecStartPost=/bin/systemctl restart video-converter.service

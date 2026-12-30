@@ -1,0 +1,30 @@
+# /etc/cloudflared/config.yml
+#
+# Create the tunnel and DNS route first:
+#   cloudflared tunnel login
+#   cloudflared tunnel create video-converter
+#   cloudflared tunnel route dns video-converter convert.example.com
+#
+# Then install it as a service:
+#   cloudflared service install
+#   systemctl enable --now cloudflared
+
+tunnel: video-converter
+credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
+
+ingress:
+  - hostname: convert.example.com
+    service: http://127.0.0.1:8099
+    originRequest:
+      # Conversions can run for a long time before the response starts.
+      # Without these, long jobs die at the default 30s/100s timeouts.
+      connectTimeout: 30s
+      tlsTimeout: 10s
+      tcpKeepAlive: 30s
+      noHappyEyeballs: false
+      keepAliveTimeout: 90s
+      httpHostHeader: convert.example.com
+      # Large uploads must not be buffered to disk by cloudflared.
+      disableChunkedEncoding: false
+
+  - service: http_status:404

@@ -1,0 +1,8 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+
+# Deliberately NOT pinned. Sites change their players constantly and a
+# pinned yt-dlp stops working within months. deploy/update-ytdlp.timer
+# keeps this current; see the README.
+yt-dlp>=2026.12.12

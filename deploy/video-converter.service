@@ -1,0 +1,55 @@
+[Unit]
+Description=Video Converter (ffmpeg web front end)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mediaconvert
+Group=mediaconvert
+WorkingDirectory=/opt/video-converter
+
+# Everything here is optional; these are the defaults made explicit.
+Environment=MC_DATA_DIR=/var/lib/mediaconvert
+Environment=MC_MAX_FILE_BYTES=8589934592
+Environment=MC_CHUNK_BYTES=50331648
+Environment=MC_RETENTION_SECONDS=21600
+Environment=MC_MAX_CONCURRENT_JOBS=2
+Environment=MC_JOB_TIMEOUT_SECONDS=14400
+Environment=MC_LOG_LEVEL=INFO
+# Set a shared password here, or leave it unset and use Cloudflare Access.
+# Environment=MC_PASSWORD=change-me
+# Restrict which sites links may come from, e.g.:
+# Environment=MC_LINK_ALLOWED_HOSTS=youtube.com,youtu.be,vimeo.com
+
+ExecStart=/opt/video-converter/.venv/bin/uvicorn app.main:app \
+    --host 127.0.0.1 --port 8099 \
+    --workers 1 --timeout-keep-alive 75 \
+    --proxy-headers --forwarded-allow-ips='127.0.0.1'
+
+Restart=on-failure
+RestartSec=5s
+
+# ffmpeg is the point of this service, so it gets room to work, but the
+# process is otherwise confined.
+Nice=5
+CPUWeight=50
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+ReadWritePaths=/var/lib/mediaconvert
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
