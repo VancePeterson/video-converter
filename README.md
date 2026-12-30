@@ -39,7 +39,14 @@ did not come up.
 
 > **Give the container enough disk.** A conversion holds the source and the
 > output at the same time, so budget roughly 2.5× your largest expected file
-> under `/var/lib/mediaconvert`.
+> under `/var/lib/mediaconvert`. Ideally give that path its own mount, so a
+> runaway upload fills it rather than the container's root filesystem.
+
+Measured on a 30s 1080p30 clip, peak memory per ffmpeg process: a remux or
+audio extract needs ~19 MiB, an x264 1080p re-encode ~750 MiB, VP9 ~450 MiB.
+GIF is the outlier — `palettegen` buffers frames, so it costs roughly 26 MiB
+per second of source and is capped at `MC_MAX_GIF_SECONDS` for that reason.
+With the default of two concurrent jobs, 4 GB of RAM covers the worst case.
 
 ### Unprivileged LXC note
 
@@ -120,6 +127,7 @@ Every setting is an environment variable, set in the systemd unit.
 | `MC_FFMPEG_THREADS` | `0` (auto) | Threads per ffmpeg process |
 | `MC_PASSWORD` | unset | Shared password; unset means no gate |
 | `MC_COOKIE_INSECURE` | unset | Set to `1` only for plain-HTTP testing |
+| `MC_MAX_GIF_SECONDS` | `60` | Longest clip accepted for GIF output |
 | `MC_MAX_LINK_DURATION` | `10800` (3 h) | Longest media accepted from a link |
 | `MC_LINK_ALLOWED_HOSTS` | unset (any public host) | Comma-separated host allowlist |
 | `MC_LOG_LEVEL` | `INFO` | Python log level |

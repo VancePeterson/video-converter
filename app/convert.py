@@ -300,6 +300,13 @@ def build_plan(
     if target.key == "gif":
         if not info.has_video:
             raise ValueError("The source file has no video track to turn into a GIF.")
+        if info.duration > config.MAX_GIF_SECONDS:
+            raise ValueError(
+                f"That clip is {info.duration / 60:.1f} minutes long. GIFs are "
+                f"limited to {config.MAX_GIF_SECONDS} seconds, because building "
+                "one needs memory in proportion to its length and the result "
+                "would be enormous. Trim the clip, or pick MP4 or WebM instead."
+            )
         height = min(max_height or 480, info.height or 480)
         fps = 12 if quality == "small" else (15 if quality == "balanced" else 20)
         vf = (

@@ -41,6 +41,12 @@ MAX_CONCURRENT_JOBS = _int("MC_MAX_CONCURRENT_JOBS", 2)
 # Hard ceiling on a single conversion, in seconds. Default 4 hours.
 JOB_TIMEOUT_SECONDS = _int("MC_JOB_TIMEOUT_SECONDS", 4 * 3600)
 
+# Longest clip accepted for GIF output, in seconds. palettegen buffers
+# frames, so its memory grows linearly with duration (~26 MiB per second
+# of 1080p source at 480p/15fps). Without a cap, one long GIF request can
+# exhaust the container's RAM.
+MAX_GIF_SECONDS = _int("MC_MAX_GIF_SECONDS", 60)
+
 # Threads handed to each ffmpeg process. 0 lets ffmpeg decide.
 FFMPEG_THREADS = _int("MC_FFMPEG_THREADS", 0)
 
