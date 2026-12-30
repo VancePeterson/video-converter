@@ -438,7 +438,9 @@ async def download_output(job_id: str):
             "Content-Disposition": (
                 f'attachment; filename="{ascii_name}"; '
                 f"filename*=UTF-8''{quote(name)}"
-            )
+            ),
+            # A converted file belongs to one job and one person.
+            "Cache-Control": "no-store, private",
         },
     )
 
@@ -447,9 +449,29 @@ async def download_output(job_id: str):
 # Static site
 # --------------------------------------------------------------------------
 
+class NoCacheStatic(StaticFiles):
+    """Static files that must always be revalidated.
+
+    The page is edited in place on the server and there is no build step
+    that fingerprints filenames, so a cached copy of style.css or app.js
+    outlives a deploy. `no-cache` still allows storing the file; it just
+    forces a conditional request, which the ETag answers with a 304. It
+    also stops a CDN in front of the tunnel serving a stale asset after
+    an update.
+    """
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 @app.get("/")
 async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(
+        STATIC_DIR / "index.html",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.exception_handler(413)
@@ -457,4 +479,4 @@ async def too_large(request: Request, exc: HTTPException) -> JSONResponse:
     return JSONResponse(status_code=413, content={"detail": str(exc.detail)})
 
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", NoCacheStatic(directory=STATIC_DIR), name="static")
