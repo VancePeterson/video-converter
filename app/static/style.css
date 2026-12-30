@@ -27,6 +27,12 @@
 
 * { box-sizing: border-box; }
 
+/* The hidden attribute must win over any class that sets `display`.
+   The browser's own [hidden] rule has the same specificity as a class
+   selector, so .gate{display:grid} and .preview{display:flex} would
+   otherwise override it and render those panels permanently. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   padding: 0 1rem 4rem;
