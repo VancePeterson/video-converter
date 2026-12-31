@@ -27,12 +27,53 @@
   </header>
 
   <nav class="tabs" role="tablist">
-    <button role="tab" class="tab active" data-panel="panel-file" aria-selected="true">Convert a file</button>
-    <button role="tab" class="tab" data-panel="panel-link" aria-selected="false">From a link</button>
+    <button role="tab" class="tab active" data-panel="panel-link" aria-selected="true">From a link</button>
+    <button role="tab" class="tab" data-panel="panel-file" aria-selected="false">Convert a file</button>
   </nav>
 
+  <!-- ---------------- link panel ---------------- -->
+  <section id="panel-link" class="panel" role="tabpanel">
+    <div class="link-row">
+      <input type="url" id="link-url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+      <button id="link-check" class="ghost" type="button">Check</button>
+    </div>
+    <p class="hint" id="link-hint">Paste a video link to pull the audio as an MP3, or grab the video itself.</p>
+
+    <div id="link-preview" class="preview" hidden>
+      <img id="link-thumb" alt="" hidden>
+      <div>
+        <div class="preview-title" id="link-title"></div>
+        <div class="preview-meta" id="link-meta"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <label class="field">
+        <span>Download as</span>
+        <select id="link-target"></select>
+        <small id="link-target-note"></small>
+      </label>
+      <label class="field">
+        <span>Quality</span>
+        <select id="link-quality">
+          <option value="high">High</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="small">Smaller file</option>
+        </select>
+        <small>Applies only if a re-encode is needed.</small>
+      </label>
+    </div>
+
+    <button id="link-btn" class="primary">Fetch</button>
+    <p class="error" id="link-error" hidden></p>
+    <p class="note" id="ytdlp-missing" hidden>
+      yt-dlp is not installed on this server, so links cannot be fetched.
+      Install it in the service virtualenv and restart.
+    </p>
+  </section>
+
   <!-- ---------------- file panel ---------------- -->
-  <section id="panel-file" class="panel" role="tabpanel">
+  <section id="panel-file" class="panel" hidden role="tabpanel">
     <div id="drop" class="dropzone" tabindex="0" role="button" aria-label="Choose a file to convert">
       <input type="file" id="file-input" hidden>
       <div class="drop-icon">🎞️</div>
@@ -101,47 +142,6 @@
       <div class="bar"><div class="bar-fill" id="upload-bar"></div></div>
       <p class="upload-label" id="upload-label">Uploading&hellip;</p>
     </div>
-  </section>
-
-  <!-- ---------------- link panel ---------------- -->
-  <section id="panel-link" class="panel" hidden role="tabpanel">
-    <div class="link-row">
-      <input type="url" id="link-url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
-      <button id="link-check" class="ghost" type="button">Check</button>
-    </div>
-    <p class="hint" id="link-hint">Paste a video link to pull the audio as an MP3, or grab the video itself.</p>
-
-    <div id="link-preview" class="preview" hidden>
-      <img id="link-thumb" alt="" hidden>
-      <div>
-        <div class="preview-title" id="link-title"></div>
-        <div class="preview-meta" id="link-meta"></div>
-      </div>
-    </div>
-
-    <div class="controls">
-      <label class="field">
-        <span>Download as</span>
-        <select id="link-target"></select>
-        <small id="link-target-note"></small>
-      </label>
-      <label class="field">
-        <span>Quality</span>
-        <select id="link-quality">
-          <option value="high">High</option>
-          <option value="balanced" selected>Balanced</option>
-          <option value="small">Smaller file</option>
-        </select>
-        <small>Applies only if a re-encode is needed.</small>
-      </label>
-    </div>
-
-    <button id="link-btn" class="primary">Fetch</button>
-    <p class="error" id="link-error" hidden></p>
-    <p class="note" id="ytdlp-missing" hidden>
-      yt-dlp is not installed on this server, so links cannot be fetched.
-      Install it in the service virtualenv and restart.
-    </p>
   </section>
 
   <!-- ---------------- jobs ---------------- -->
