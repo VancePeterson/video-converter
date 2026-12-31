@@ -13,12 +13,6 @@ const state = {
   jobs: new Map(),
   polling: null,
   uploading: false,
-  // Jobs started from this page, and those whose file has already been
-  // handed to the browser. Reloading the page must not re-download
-  // everything still inside the retention window, so a job restored from
-  // the server counts as already handled.
-  ours: new Set(),
-  saved: new Set(),
 };
 
 /* ----------------------------------------------------------------- utils */
@@ -428,48 +422,15 @@ async function startLinkJob() {
 /* ------------------------------------------------------------------ jobs */
 
 function trackJob(job) {
-  state.ours.add(job.id);
   state.jobs.set(job.id, job);
   renderJobs();
   startPolling();
-  // A job that is somehow finished already would never be seen by the
-  // poller, which stops as soon as nothing is active.
-  saveFinishedJobs();
-}
-
-/* Hand a finished file straight to the browser's download manager.
-
-   The server streams it from disk, so this is a direct transfer to the
-   client; nothing is buffered anywhere in between. Only jobs started in
-   this page are auto-saved, and only once each. The Download button
-   stays on the card as a fallback, because a browser may decline a
-   programmatic download that it did not tie to a click. */
-function saveFinishedJobs() {
-  for (const job of state.jobs.values()) {
-    if (job.status !== "done") continue;
-    if (!state.ours.has(job.id) || state.saved.has(job.id)) continue;
-    state.saved.add(job.id);
-
-    const a = document.createElement("a");
-    a.href = `/download/${job.id}`;
-    a.download = job.download_name || "";
-    a.rel = "noopener";
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => a.remove(), 0);
-  }
 }
 
 async function refreshJobs() {
   try {
     const data = await api("/api/jobs");
     state.jobs = new Map(data.jobs.map((j) => [j.id, j]));
-    // Anything already on the server when the page loaded was not started
-    // here, so it must not download itself.
-    for (const job of state.jobs.values()) {
-      if (!state.ours.has(job.id)) state.saved.add(job.id);
-    }
     renderJobs();
     startPolling();
   } catch { /* the list is non-critical */ }
@@ -497,7 +458,6 @@ function startPolling() {
       } catch { state.jobs.delete(job.id); }
     }));
     renderJobs();
-    saveFinishedJobs();
   }, 900);
 }
 
