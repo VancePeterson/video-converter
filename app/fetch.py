@@ -192,7 +192,16 @@ def _clean_error(stderr: bytes) -> str:
     if len(msg) < 15:
         msg = raw.strip(" ,;.")
 
-    if any(sign in msg.lower() for sign in _STALE_SIGNS):
+    low = msg.lower()
+    if "403" in low and "forbidden" in low:
+        # Verified against the current yt-dlp: the same URL that fails
+        # this way succeeds on a later attempt, so this is YouTube
+        # refusing a media URL rather than a broken extractor.
+        msg += (
+            ". YouTube refused the download this time, which it does "
+            "intermittently. Trying again usually works"
+        )
+    elif any(sign in low for sign in _STALE_SIGNS):
         msg += (
             ". This usually means yt-dlp on this server is out of date; "
             "run the yt-dlp update unit and try again"
@@ -270,7 +279,17 @@ async def download(
     template = str(dest_dir / f"{stem}.%(ext)s")
     args = cmd + [
         "--no-warnings", "--no-playlist", "--no-call-home",
-        "--socket-timeout", "20", "--retries", "3", "--no-part",
+        "--socket-timeout", "20", "--no-part",
+        # YouTube hands out signed, time-limited media URLs and rejects
+        # them with a 403 often enough that a single attempt is not
+        # reliable. --retries covers the transfer itself;
+        # --extractor-retries re-runs extraction, which is what actually
+        # helps, because the retry gets freshly signed URLs rather than
+        # hammering a URL YouTube has already refused.
+        "--retries", "5",
+        "--fragment-retries", "10",
+        "--extractor-retries", "3",
+        "--retry-sleep", "http:exp=1:8",
         "--newline",
         "--progress-template",
         "MCPROG|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|"

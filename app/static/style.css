@@ -199,6 +199,32 @@ button.ghost:hover { background: var(--panel-2); }
   border-radius: 9px; padding: .5rem .9rem; font-weight: 600; font-size: .9rem;
 }
 .job-actions a.download:hover { filter: brightness(1.08); }
+
+/* Shown in place of the Download button the moment it is pressed, so a
+   press is never met with a blank pause. Sized to match the button it
+   replaces, so the card does not jump. */
+.job-actions .download-busy {
+  display: inline-flex; align-items: center; gap: .55rem;
+  background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 9px; padding: .5rem .9rem;
+  font-weight: 600; font-size: .9rem;
+}
+.spinner {
+  width: 1em; height: 1em; flex: none;
+  border: 2px solid var(--line);
+  border-top-color: var(--good);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Respect a reader who has asked for less movement: keep the indicator,
+   drop the rotation. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; border-top-color: var(--good); opacity: .8; }
+}
+
 .job-error { color: var(--bad); font-size: .85rem; margin-top: .6rem; word-break: break-word; }
 .job-remux { color: var(--good); font-size: .8rem; margin-top: .4rem; }
 

@@ -13,7 +13,17 @@ const state = {
   jobs: new Map(),
   polling: null,
   uploading: false,
+  // Job ids whose Download button has just been pressed, with the time of
+  // the press. The job list is rebuilt every 900ms while anything is
+  // active, so this has to live outside the DOM or the spinner would be
+  // wiped on the next redraw.
+  starting: new Map(),
 };
+
+// How long the spinner stays up. The page cannot see when the browser has
+// finished saving a file, so this covers the gap between the press and
+// Safari showing its own download indicator, and nothing more.
+const START_FEEDBACK_MS = 6000;
 
 /* ----------------------------------------------------------------- utils */
 
@@ -553,12 +563,34 @@ function renderJobs() {
 
       const actions = document.createElement("div");
       actions.className = "job-actions";
-      const link = document.createElement("a");
-      link.className = "download";
-      link.href = `/download/${job.id}`;
-      link.textContent = "Download";
-      link.setAttribute("download", job.download_name);
-      actions.appendChild(link);
+
+      const pressedAt = state.starting.get(job.id);
+      if (pressedAt && Date.now() - pressedAt < START_FEEDBACK_MS) {
+        // Acknowledge the press straight away, so it is obvious something
+        // happened even before the browser shows its download indicator.
+        const busy = document.createElement("span");
+        busy.className = "download-busy";
+        busy.setAttribute("role", "status");
+        const spin = document.createElement("span");
+        spin.className = "spinner";
+        spin.setAttribute("aria-hidden", "true");
+        busy.appendChild(spin);
+        busy.appendChild(document.createTextNode("Starting your download\u2026"));
+        actions.appendChild(busy);
+        setTimeout(renderJobs, START_FEEDBACK_MS - (Date.now() - pressedAt) + 50);
+      } else {
+        const link = document.createElement("a");
+        link.className = "download";
+        link.href = `/download/${job.id}`;
+        link.textContent = "Download";
+        link.setAttribute("download", job.download_name);
+        // Not preventDefault: the browser still handles the download.
+        link.addEventListener("click", () => {
+          state.starting.set(job.id, Date.now());
+          renderJobs();
+        });
+        actions.appendChild(link);
+      }
 
       const remove = document.createElement("button");
       remove.className = "ghost";
