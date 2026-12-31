@@ -299,7 +299,7 @@ async def put_chunk(upload_id: str, index: int, request: Request) -> dict:
 
 class CompleteUpload(BaseModel):
     target: str
-    quality: str = "balanced"
+    quality: str = "same"
     keep_codecs: bool = True
     max_height: int | None = None
     strip_audio: bool = False
@@ -362,7 +362,7 @@ async def inspect_link(payload: LinkRequest) -> dict:
 
 class LinkJob(LinkRequest):
     target: str = "mp3"
-    quality: str = "balanced"
+    quality: str = "same"
     max_height: int | None = None
 
 

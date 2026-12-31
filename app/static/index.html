@@ -34,7 +34,7 @@
   <!-- ---------------- link panel ---------------- -->
   <section id="panel-link" class="panel" role="tabpanel">
     <div class="link-row">
-      <input type="url" id="link-url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+      <input type="url" id="link-url" placeholder="Enter link here..." autocomplete="off" spellcheck="false">
       <button id="link-check" class="ghost" type="button">Check</button>
     </div>
     <p class="hint" id="link-hint">Paste a video link to pull the audio as an MP3, or grab the video itself.</p>
@@ -56,11 +56,13 @@
       <label class="field">
         <span>Quality</span>
         <select id="link-quality">
+          <option value="same" selected>Same as the original</option>
           <option value="high">High</option>
-          <option value="balanced" selected>Balanced</option>
+          <option value="balanced">Balanced</option>
           <option value="small">Smaller file</option>
         </select>
-        <small>Applies only if a re-encode is needed.</small>
+        <small>Applies only if a re-encode is needed. Links are fetched at
+        the best available quality either way.</small>
       </label>
     </div>
 
@@ -97,11 +99,14 @@
       <label class="field">
         <span>Quality</span>
         <select id="file-quality">
+          <option value="same" selected>Same as the original</option>
           <option value="high">High &mdash; larger file</option>
-          <option value="balanced" selected>Balanced</option>
+          <option value="balanced">Balanced</option>
           <option value="small">Smaller file</option>
         </select>
-        <small>Ignored when the file can be remuxed without re-encoding.</small>
+        <small>Only used if a re-encode is unavoidable. Most conversions,
+        MOV to MP4 among them, copy the streams untouched and lose nothing
+        at all &mdash; whatever is picked here.</small>
       </label>
 
       <label class="field">

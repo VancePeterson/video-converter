@@ -115,14 +115,42 @@ ACCEPTED_INPUT_EXTENSIONS = {
     ".wav", ".flac", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".aif",
 }
 
-# CRF values per quality tier, by encoder family.
+# CRF values per quality tier, by encoder family. Lower is better quality
+# and a bigger file. "same" is the visually transparent end of the useful
+# range: a re-encode at this setting is not bit-identical to the source,
+# but the difference is below what the eye picks up at normal viewing
+# distance. True lossless (CRF 0) is deliberately not offered, because it
+# produces files several times larger than the original for no visible
+# gain. When the streams can simply be copied, none of this applies and
+# the output is bit-identical regardless of the tier chosen.
 _QUALITY = {
+    "same":     {"libx264": "16", "libvpx-vp9": "24"},
     "high":     {"libx264": "18", "libvpx-vp9": "28"},
     "balanced": {"libx264": "22", "libvpx-vp9": "32"},
     "small":    {"libx264": "28", "libvpx-vp9": "37"},
 }
 
-_AUDIO_BITRATE = {"high": "256k", "balanced": "192k", "small": "128k"}
+# Fallback audio bitrates, used when the tier names a fixed figure or when
+# ffprobe could not tell us what the source was.
+_AUDIO_BITRATE = {"same": "256k", "high": "256k", "balanced": "192k", "small": "128k"}
+
+# Bounds for a bitrate matched to the source, so a pathological input
+# cannot ask for something absurd.
+_MATCHED_AUDIO_MIN = 64_000
+_MATCHED_AUDIO_MAX = 320_000
+
+
+def _audio_bitrate_for(quality: str, info: "MediaInfo") -> str:
+    """Pick an audio bitrate, matching the source when asked to.
+
+    On the "same" tier we re-encode at whatever the original was rather
+    than imposing a house figure, so a 128 kbps source is not inflated to
+    256 kbps and a 320 kbps one is not quietly cut down.
+    """
+    if quality == "same" and info.audio_bitrate:
+        clamped = max(_MATCHED_AUDIO_MIN, min(info.audio_bitrate, _MATCHED_AUDIO_MAX))
+        return f"{round(clamped / 1000)}k"
+    return _AUDIO_BITRATE[quality]
 
 QUALITIES = tuple(_QUALITY.keys())
 
@@ -140,6 +168,8 @@ class MediaInfo:
     height: int = 0
     fps: float = 0.0
     container: str = ""
+    audio_bitrate: int = 0   # bits/sec, 0 when ffprobe does not report it
+    video_bitrate: int = 0
 
     @property
     def has_video(self) -> bool:
@@ -173,6 +203,15 @@ def scrub_paths(text: str) -> str:
     return cleaned.strip()
 
 
+def _parse_bitrate(raw: Any) -> int:
+    """ffprobe reports bit_rate as a string, or omits it entirely."""
+    try:
+        value = int(float(raw))
+    except (TypeError, ValueError):
+        return 0
+    return value if value > 0 else 0
+
+
 def _parse_fps(value: str | None) -> float:
     if not value or "/" not in value:
         return 0.0
@@ -189,7 +228,7 @@ async def probe(path: Path) -> MediaInfo:
     args = [
         config.FFPROBE, "-v", "error",
         "-show_entries", "format=duration,format_name",
-        "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate",
+        "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate,bit_rate",
         "-of", "json", str(path),
     ]
     proc = await asyncio.create_subprocess_exec(
@@ -223,8 +262,10 @@ async def probe(path: Path) -> MediaInfo:
             info.width = int(stream.get("width") or 0)
             info.height = int(stream.get("height") or 0)
             info.fps = _parse_fps(stream.get("avg_frame_rate"))
+            info.video_bitrate = _parse_bitrate(stream.get("bit_rate"))
         elif kind == "audio" and info.audio_codec is None:
             info.audio_codec = stream.get("codec_name")
+            info.audio_bitrate = _parse_bitrate(stream.get("bit_rate"))
 
     if info.video_codec is None and info.audio_codec is None:
         raise ProbeError("no audio or video streams found")
@@ -254,7 +295,7 @@ def build_plan(
     target: Format,
     info: MediaInfo,
     *,
-    quality: str = "balanced",
+    quality: str = "same",
     keep_codecs: bool = True,
     max_height: int | None = None,
     strip_audio: bool = False,
@@ -266,7 +307,7 @@ def build_plan(
     and finishes in seconds instead of minutes.
     """
     if quality not in _QUALITY:
-        quality = "balanced"
+        quality = "same"
 
     args: list[str] = [
         config.FFMPEG, "-hide_banner", "-nostdin", "-y",
@@ -290,7 +331,7 @@ def build_plan(
         else:
             args += ["-c:a", target.audio_codec]
             if target.audio_codec not in ("pcm_s16le", "flac"):
-                args += ["-b:a", _AUDIO_BITRATE[quality]]
+                args += ["-b:a", _audio_bitrate_for(quality, info)]
             summary = f"Encoding audio to {target.label}."
             remux = False
         args.append(str(dst))
@@ -309,6 +350,7 @@ def build_plan(
             )
         height = min(max_height or 480, info.height or 480)
         fps = 12 if quality == "small" else (15 if quality == "balanced" else 20)
+        # "same" and "high" both land on 20.
         vf = (
             f"fps={fps},scale=-2:{height}:flags=lanczos,"
             "split[s0][s1];[s0]palettegen=stats_mode=diff[p];"
@@ -347,7 +389,7 @@ def build_plan(
         if target.video_codec == "libx264":
             args += [
                 "-crf", _QUALITY[quality]["libx264"],
-                "-preset", "veryfast" if quality == "small" else "medium",
+                "-preset", {"small": "veryfast", "same": "slow"}.get(quality, "medium"),
                 "-pix_fmt", "yuv420p",
             ]
         elif target.video_codec == "libvpx-vp9":
@@ -368,7 +410,7 @@ def build_plan(
         args += ["-c:a", "copy"]
         notes.append(f"copying the {info.audio_codec} audio stream")
     else:
-        args += ["-c:a", target.audio_codec, "-b:a", _AUDIO_BITRATE[quality]]
+        args += ["-c:a", target.audio_codec, "-b:a", _audio_bitrate_for(quality, info)]
         notes.append(f"re-encoding audio to {target.audio_codec}")
 
     if target.extension in ("mp4", "mov", "m4a"):
